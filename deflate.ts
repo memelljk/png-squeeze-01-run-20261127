@@ -234,10 +234,10 @@ const FIXED_TABLES = costTables(FIXED_LIT_LEN, FIXED_DIST_LEN);
 
 // Tuning knobs for the match search and the parse iterations.
 const BLOCK_SIZE = 1048576; // bytes of input per deflate block
-const DYNAMIC_PASSES = 3; // dynamic-cost DP re-parses after the fixed one
+const DYNAMIC_PASSES = 2; // dynamic-cost DP re-parses after the fixed one
 const HASH_BITS = 15;
 const HASH_MASK = (1 << HASH_BITS) - 1;
-const CHAIN_MAX = 512; // hash-chain steps walked per position searched
+const CHAIN_MAX = 320; // hash-chain steps walked per position searched
 const GOOD_LEN = 258; // stop the chain walk once a match this long is found
 const HINT_GATE = 258; // try suggested distances whenever the chain's best match is shorter than this (258 = almost always)
 
