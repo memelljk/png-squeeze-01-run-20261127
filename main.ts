@@ -13,9 +13,9 @@
 //        - channel forms: grey (0), grey+alpha (4), RGB (2), RGBA (6),
 //          with a tRNS key when the image has one transparent value;
 //          filters fixed 0..4, minsum, fewest-distinct-pairs, brute.
-//   4. Re-compress the winner's filtered bytes with several level-9
-//      zlib settings (memLevel 8/9, default/filtered/RLE strategies)
-//      and keep the smallest stream.
+//   4. Re-compress the winner's filtered bytes with an optimal-parsing
+//      deflate (./deflate.ts, zopfli-style) and with several level-9
+//      zlib settings and keep the smallest stream.
 //   5. Write exactly IHDR, PLTE (palette only), tRNS, IDAT, IEND.
 //
 // Only Node built-ins are used. The program reads MAKEFUN_INPUT_DIR
@@ -24,6 +24,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { constants, deflateSync, inflateSync } from 'node:zlib';
+import { deflateOptimal } from './deflate.ts';
 
 // ---------------------------------------------------------------- PNG bits
 
@@ -463,20 +464,26 @@ function screen(rgba, width, height) {
 // ---------------------------------------------------------------- encoding
 
 // Final zlib settings tried on the winning filtered data; the smallest
-// stream wins (the level-6 screening stream is a candidate too).
+// stream wins (the level-6 screening stream and the optimal-parsing
+// stream are candidates too). Kept to three level-9 variants: the
+// optimal-parsing stream beats every zlib variant on the practice set
+// by a wide margin, so these are only a safety net, and each extra
+// variant costs a full level-9 pass over the data.
 const FINAL = Object.freeze([
   { level: 9, memLevel: 9, strategy: constants.Z_DEFAULT_STRATEGY },
   { level: 9, memLevel: 8, strategy: constants.Z_DEFAULT_STRATEGY },
   { level: 9, memLevel: 9, strategy: constants.Z_FILTERED },
-  { level: 9, memLevel: 8, strategy: constants.Z_FILTERED },
-  { level: 9, memLevel: 9, strategy: constants.Z_RLE },
-  { level: 9, memLevel: 9, strategy: constants.Z_FIXED },
-  { level: 6, memLevel: 8, strategy: constants.Z_DEFAULT_STRATEGY },
 ]);
 
 function encodePng(rgba, width, height) {
   const { form, data, zlib } = screen(rgba, width, height);
   let idat = zlib;
+  // The filtered rows are width * bpp + 1 bytes apart, so the same
+  // position in the previous rows is the match distance most worth
+  // checking directly (see deflateOptimal).
+  const stride = width * form.bpp + 1;
+  const opt = deflateOptimal(data, [stride, 2 * stride, 3 * stride]);
+  if (opt.length < idat.length) idat = opt;
   for (const opts of FINAL) {
     const z = deflateSync(data, opts);
     if (z.length < idat.length) idat = z;
